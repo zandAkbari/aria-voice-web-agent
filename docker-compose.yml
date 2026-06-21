@@ -1,0 +1,19 @@
+version: "3.8"
+
+services:
+  aria:
+    build: .
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    environment:
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/credentials/gcloud-tts.json
+      - BROWSER_HEADLESS=true
+      - SERVER_PORT=8080
+    volumes:
+      - ./credentials:/app/credentials:ro
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G

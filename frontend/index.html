@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aria — Voice Web Accessibility Agent</title>
+    <meta name="description" content="Aria helps visually impaired users browse the web using voice commands.">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <header role="banner">
+        <h1>
+            <span class="logo" aria-hidden="true">&#9834;</span>
+            Aria
+        </h1>
+        <p class="subtitle">Voice-Powered Web Accessibility Agent</p>
+    </header>
+
+    <main id="main-content" role="main">
+        <!-- Status indicator -->
+        <div id="status-bar" role="status" aria-live="polite" aria-atomic="true">
+            <span id="status-dot" class="status-dot disconnected"></span>
+            <span id="status-text">Connecting...</span>
+        </div>
+
+        <!-- Conversation transcript -->
+        <div id="transcript"
+             role="log"
+             aria-label="Conversation transcript"
+             aria-live="polite"
+             aria-relevant="additions">
+        </div>
+
+        <!-- Voice control area -->
+        <div class="controls" role="region" aria-label="Voice controls">
+            <button id="mic-btn"
+                    type="button"
+                    aria-label="Press and hold to speak, or click to toggle microphone"
+                    title="Press Space or click to speak">
+                <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true">
+                    <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z" fill="currentColor"/>
+                    <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z" fill="currentColor"/>
+                </svg>
+                <span class="mic-label">Tap to Speak</span>
+            </button>
+
+            <p id="mic-hint" class="hint" aria-live="polite">
+                Press <kbd>Space</kbd> or click the microphone to start speaking
+            </p>
+        </div>
+    </main>
+
+    <!-- Hidden audio player for TTS playback -->
+    <audio id="tts-player" aria-hidden="true"></audio>
+
+    <footer role="contentinfo">
+        <p>Aria &mdash; Built for the Kaggle AI Agents Capstone &bull; Agents for Good</p>
+    </footer>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
