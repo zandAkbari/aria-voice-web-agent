@@ -52,35 +52,76 @@ async def search_web(query: str) -> str:
     """
     page = await browser_manager.ensure_browser()
     try:
-        search_url = f"https://www.google.com/search?q={query}"
+        import urllib.parse
+        search_url = f"https://www.google.com/search?q={urllib.parse.quote_plus(query)}"
         await page.goto(search_url, wait_until="domcontentloaded", timeout=30000)
 
         results = await page.evaluate("""() => {
-            const items = document.querySelectorAll('div.g, div[data-sokoban-container]');
             const results = [];
             let count = 0;
-            for (const item of items) {
+
+            // Strategy 1: find all links that contain an h3 (standard Google results)
+            const allLinks = document.querySelectorAll('a');
+            for (const a of allLinks) {
                 if (count >= 10) break;
-                const titleEl = item.querySelector('h3');
-                const linkEl = item.querySelector('a[href]');
-                const snippetEl = item.querySelector(
-                    'div[data-sncf], span.aCOpRe, div.VwiC3b, div[style*="-webkit-line-clamp"]'
-                );
-                if (titleEl && linkEl) {
+                const h3 = a.querySelector('h3');
+                if (!h3) continue;
+                const href = a.href;
+                if (!href || href.includes('google.com/search') || href.startsWith('javascript:')) continue;
+
+                // Find snippet: next sibling text or parent's sibling
+                let snippet = '';
+                let parent = a.closest('div');
+                if (parent && parent.parentElement) {
+                    const siblingDivs = parent.parentElement.querySelectorAll('div');
+                    for (const div of siblingDivs) {
+                        const text = div.innerText || '';
+                        if (text.length > 40 && !div.querySelector('h3') && !div.querySelector('a[href]')) {
+                            snippet = text.substring(0, 200);
+                            break;
+                        }
+                    }
+                }
+
+                count++;
+                results.push({
+                    position: count,
+                    title: h3.innerText.trim(),
+                    url: href,
+                    snippet: snippet
+                });
+            }
+
+            // Strategy 2: fallback — extract all h3 elements and their closest links
+            if (results.length === 0) {
+                const h3s = document.querySelectorAll('h3');
+                for (const h3 of h3s) {
+                    if (count >= 10) break;
+                    const link = h3.closest('a') || h3.querySelector('a') ||
+                                 h3.parentElement?.querySelector('a');
+                    if (!link) continue;
+                    const href = link.href;
+                    if (!href || href.includes('google.com/search')) continue;
+
                     count++;
                     results.push({
                         position: count,
-                        title: titleEl.innerText,
-                        url: linkEl.href,
-                        snippet: snippetEl ? snippetEl.innerText : ''
+                        title: h3.innerText.trim(),
+                        url: href,
+                        snippet: ''
                     });
                 }
             }
+
             return results;
         }""")
 
         if not results:
-            return f"Search completed for '{query}' but no structured results found. The page may have loaded differently."
+            content = await page.evaluate("""() => {
+                const text = document.body.innerText || '';
+                return text.substring(0, 3000);
+            }""")
+            return f"Search results for '{query}':\n\n{content}"
 
         output = f"Search results for '{query}':\n\n"
         for r in results:

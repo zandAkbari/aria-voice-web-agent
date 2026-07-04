@@ -96,6 +96,59 @@ async def websocket_endpoint(websocket: WebSocket):
             data = await websocket.receive_text()
             message = json.loads(data)
 
+            if message.get("type") == "audio_data":
+                # Transcribe audio using Google Gemini
+                audio_b64 = message.get("audio", "")
+                if audio_b64:
+                    try:
+                        import google.genai as genai
+                        audio_bytes = base64.b64decode(audio_b64)
+                        client = genai.Client()
+                        response = client.models.generate_content(
+                            model="gemini-2.5-flash",
+                            contents=[
+                                types.Content(
+                                    role="user",
+                                    parts=[
+                                        types.Part.from_bytes(data=audio_bytes, mime_type="audio/webm"),
+                                        types.Part.from_text(text="Transcribe this audio exactly. Return ONLY the spoken words, nothing else. If no speech is detected, return the word EMPTY."),
+                                    ],
+                                )
+                            ],
+                        )
+                        transcribed = ""
+                        try:
+                            if response.text:
+                                transcribed = response.text.strip()
+                        except (AttributeError, ValueError):
+                            if response.candidates and response.candidates[0].content and response.candidates[0].content.parts:
+                                for part in response.candidates[0].content.parts:
+                                    if hasattr(part, 'text') and part.text:
+                                        transcribed += part.text
+                                transcribed = transcribed.strip()
+                        logger.info(f"Gemini transcription raw: '{transcribed}'")
+                        if transcribed and transcribed != "EMPTY":
+                            logger.info(f"Transcribed [{user_id}]: {transcribed}")
+                            await websocket.send_json({
+                                "type": "transcription",
+                                "text": transcribed,
+                            })
+                            # Process as user message
+                            message = {"type": "user_message", "text": transcribed}
+                        else:
+                            await websocket.send_json({
+                                "type": "status",
+                                "text": "No speech detected. Try again.",
+                            })
+                            continue
+                    except Exception as e:
+                        logger.error(f"Transcription error: {e}")
+                        await websocket.send_json({
+                            "type": "error",
+                            "text": "Could not transcribe audio. Please try again.",
+                        })
+                        continue
+
             if message.get("type") != "user_message":
                 continue
 
@@ -117,14 +170,31 @@ async def websocket_endpoint(websocket: WebSocket):
                 )
 
                 response_text = ""
-                async for event in runner.run_async(
-                    user_id=user_id,
-                    session_id=session.id,
-                    new_message=user_content,
-                ):
-                    if event.is_final_response():
-                        if event.content and event.content.parts:
-                            response_text = event.content.parts[0].text or ""
+                max_retries = 3
+                for attempt in range(max_retries):
+                    try:
+                        async for event in runner.run_async(
+                            user_id=user_id,
+                            session_id=session.id,
+                            new_message=user_content,
+                        ):
+                            if event.is_final_response():
+                                if event.content and event.content.parts:
+                                    response_text = event.content.parts[0].text or ""
+                        break
+                    except Exception as retry_err:
+                        if "429" in str(retry_err) or "RESOURCE_EXHAUSTED" in str(retry_err):
+                            wait_time = 15 * (attempt + 1)
+                            logger.warning(f"Rate limited, waiting {wait_time}s (attempt {attempt + 1}/{max_retries})")
+                            await websocket.send_json({
+                                "type": "status",
+                                "text": f"Rate limited, waiting {wait_time} seconds...",
+                            })
+                            await asyncio.sleep(wait_time)
+                            if attempt == max_retries - 1:
+                                raise
+                        else:
+                            raise
 
                 if not response_text:
                     response_text = (
